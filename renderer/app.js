@@ -593,6 +593,58 @@
     });
   }
 
+  // ---------- Nettoyage d'écran et badge Messages ----------
+  // Chaque écran peut poser ici sa fonction d'arrêt : elle retire son canal
+  // temps réel et invalide ses chargements en cours quand on le quitte.
+  let arreterEcran = () => {};
+  let badgeMessages = null;
+  let canalBadge = null;
+  let generationBadge = 0;
+  let numeroCanal = 0;
+
+  function majBadge(total) {
+    if (!badgeMessages) return;
+    badgeMessages.hidden = total === 0;
+    badgeMessages.textContent = total > 99 ? '99+' : String(total);
+    badgeMessages.title = `${total} message${total > 1 ? 's' : ''} non lu${total > 1 ? 's' : ''}`;
+  }
+
+  function majBadgeIndisponible() {
+    if (!badgeMessages) return;
+    badgeMessages.hidden = false;
+    badgeMessages.textContent = '!';
+    badgeMessages.title = 'Nombre de messages non lus indisponible';
+  }
+
+  async function chargerBadge() {
+    const generation = generationBadge;
+    const { data, error } = await appeler(sb.from('conversations').select('non_lus_admin'));
+    if (generation !== generationBadge) return;
+    if (error) { majBadgeIndisponible(); return; }
+    majBadge((data ?? []).reduce((somme, c) => somme + Number(c.non_lus_admin ?? 0), 0));
+  }
+
+  async function arreterBadge() {
+    generationBadge++;
+    const canal = canalBadge;
+    canalBadge = null;
+    badgeMessages = null;
+    if (canal) await sb.removeChannel(canal);
+  }
+
+  function demarrerBadge() {
+    generationBadge++;
+    chargerBadge();
+    numeroCanal++;
+    canalBadge = sb.channel('badge-messages-' + numeroCanal)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversations' }, chargerBadge)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations' }, chargerBadge)
+      .subscribe((statut) => {
+        if (statut === 'SUBSCRIBED') chargerBadge();
+        else if (statut === 'CHANNEL_ERROR' || statut === 'TIMED_OUT') majBadgeIndisponible();
+      });
+  }
+
   // ---------- Connexion ----------
   function showLogin(message = '') {
     const msg = el('p', { class: 'msg' }, message);
@@ -642,22 +694,37 @@
   // ---------- Coquille de l'application ----------
   function showApp() {
     const content = el('main', { class: 'main' });
-    const vues = { 'Tableau de bord': vueTableauDeBord, 'Pharmacies': vuePharmacies, 'Médicaments': vueMedicaments, 'Abonnements': vueAbonnements, 'Statistiques': vueStatistiques, 'Analyses': vueAnalyses, 'Journal d\'audit': vueAudit };
+    const vues = { 'Tableau de bord': vueTableauDeBord, 'Pharmacies': vuePharmacies, 'Messages': vueMessages, 'Médicaments': vueMedicaments, 'Abonnements': vueAbonnements, 'Statistiques': vueStatistiques, 'Analyses': vueAnalyses, 'Journal d\'audit': vueAudit };
     const boutons = {};
     const side = el('nav', { class: 'side' }, el('p', { class: 'brand' }, 'Mediskip Admin'));
     function aller(nom, options) {
+      arreterEcran();
+      arreterEcran = () => {};
       detruireGraphiques();
       for (const [n, b] of Object.entries(boutons)) b.classList.toggle('on', n === nom);
       vues[nom](content, aller, options);
     }
-    for (const nom of ['Tableau de bord', 'Pharmacies', 'Médicaments', 'Abonnements', 'Statistiques', 'Analyses', 'Journal d\'audit']) {
-      boutons[nom] = el('button', { class: 'nav', disabled: nom in vues ? null : '', onclick: () => aller(nom) }, nom);
+    for (const nom of ['Tableau de bord', 'Pharmacies', 'Messages', 'Médicaments', 'Abonnements', 'Statistiques', 'Analyses', 'Journal d\'audit']) {
+      if (nom === 'Messages') {
+        badgeMessages = el('span', { class: 'badge-nav', hidden: '' });
+        boutons[nom] = el('button', { class: 'nav nav-messages', onclick: () => aller(nom) },
+          el('span', {}, nom), badgeMessages);
+      } else {
+        boutons[nom] = el('button', { class: 'nav', disabled: nom in vues ? null : '', onclick: () => aller(nom) }, nom);
+      }
       side.append(boutons[nom]);
     }
     side.append(el('div', { class: 'grow' }),
-      el('button', { class: 'nav', onclick: async () => { await sb.auth.signOut(); showLogin(); } }, 'Se déconnecter'));
+      el('button', { class: 'nav', onclick: async () => {
+        arreterEcran();
+        arreterEcran = () => {};
+        await arreterBadge();
+        await sb.auth.signOut();
+        showLogin();
+      } }, 'Se déconnecter'));
     show(el('div', { class: 'app' }, side, content));
     aller('Tableau de bord');
+    demarrerBadge();
   }
 
   // ---------- Écran Tableau de bord ----------
@@ -1874,6 +1941,402 @@
       msg,
       zone);
     ouvrir('demande');
+  }
+
+  // ---------- Écran Messages ----------
+  function vueMessages(content) {
+    let rows = [];
+    let pharmacies = new Map();
+    let idActive = null;
+    let messages = [];
+    let ids = new Set();
+    let tampon = [];
+    let generation = 0;
+    let chargementFil = false;
+    let envoi = false;
+    let canal = null;
+    let active = true;
+
+    const msg = el('p', { class: 'msg' });
+    const erreurTempsReel = el('div', { class: 'msg temps-reel', hidden: '' });
+    const recherche = el('input', { placeholder: 'Nom de pharmacie', oninput: dessinerListe });
+    const filtre = el('input', { type: 'checkbox', onchange: dessinerListe });
+    const conversationsBox = el('div', { class: 'conversations' });
+    const entete = el('div', { class: 'messages-entete' });
+    const fil = el('div', { class: 'messages-thread' });
+    const erreurFil = el('p', { class: 'msg' });
+    const saisie = el('textarea', {
+      maxlength: '2000', rows: '2', placeholder: 'Écrire un message…',
+      'aria-label': 'Message à envoyer',
+    });
+    const compteur = el('span', { class: 'compteur' }, '0 / 2000');
+    const boutonEnvoyer = el('button', { class: 'btn pri', type: 'submit', disabled: '' }, 'Envoyer');
+    const composeur = el('form', {
+      class: 'composeur', hidden: '',
+      onsubmit: (e) => { e.preventDefault(); envoyer(); },
+    }, saisie, el('div', { class: 'composeur-actions' }, compteur, boutonEnvoyer));
+
+    const choixPharmacie = el('select', { 'aria-label': 'Pharmacie' });
+    const zoneNouvelle = el('div', { class: 'bar', hidden: '' },
+      el('label', {}, 'Pharmacie', choixPharmacie),
+      el('button', { class: 'btn pri', type: 'button', onclick: ouvrirNouvelle }, 'Ouvrir la conversation'));
+
+    const conversationCourante = () => rows.find((r) => r.id === idActive) ?? null;
+
+    // Horodatages affichés à l'heure de Douala, comme les regroupements calculés en base.
+    function heure(valeur) {
+      if (!valeur) return '—';
+      const d = new Date(valeur);
+      if (Number.isNaN(d.getTime())) return '—';
+      return d.toLocaleString('fr-FR', {
+        timeZone: 'Africa/Douala', day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+      });
+    }
+
+    function etiquetteListe(valeur) {
+      if (!valeur) return 'Nouvelle';
+      const d = new Date(valeur);
+      if (Number.isNaN(d.getTime())) return '—';
+      const jour = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Africa/Douala', year: 'numeric', month: '2-digit', day: '2-digit',
+      }).format(d);
+      if (jour === isoJour(dateDouala())) {
+        return d.toLocaleTimeString('fr-FR', { timeZone: 'Africa/Douala', hour: '2-digit', minute: '2-digit' });
+      }
+      return d.toLocaleDateString('fr-FR', { timeZone: 'Africa/Douala', day: '2-digit', month: '2-digit' });
+    }
+
+    function majCompteur() {
+      compteur.textContent = `${saisie.value.length} / 2000`;
+      boutonEnvoyer.disabled = envoi || saisie.value.trim() === '';
+    }
+
+    function dessinerListe() {
+      const q = recherche.value.trim().toLowerCase();
+      const affichees = rows.filter((c) =>
+        (!q || (c.nom ?? '').toLowerCase().includes(q)) &&
+        (!filtre.checked || Number(c.non_lus_admin) > 0));
+      if (!affichees.length) {
+        conversationsBox.replaceChildren(el('p', { class: 'messages-vide' },
+          rows.length ? 'Aucune conversation ne correspond.' : 'Aucune conversation.'));
+        return;
+      }
+      conversationsBox.replaceChildren(...affichees.map((c) => {
+        const nonLus = Number(c.non_lus_admin ?? 0);
+        return el('button', {
+          class: 'conv' + (c.id === idActive ? ' on' : ''),
+          type: 'button',
+          onclick: () => ouvrirConversation(c),
+        },
+        el('span', { class: 'conv-titre' },
+          el('span', { class: 'conv-nom' }, c.nom),
+          nonLus > 0
+            ? el('span', { class: 'point-non-lu', 'aria-label': `${nonLus} message${nonLus > 1 ? 's' : ''} non lu${nonLus > 1 ? 's' : ''}` })
+            : null,
+          el('span', { class: 'conv-date' }, etiquetteListe(c.dernier_message_at))),
+        el('span', { class: 'conv-ville' }, c.ville || 'Ville non renseignée'));
+      }));
+    }
+
+    function dessinerEntete(c) {
+      if (!c) {
+        entete.replaceChildren(el('h2', {}, 'Messages'));
+        return;
+      }
+      entete.replaceChildren(
+        el('h2', {}, c.nom),
+        el('p', { class: 'info' }, c.ville || 'Ville non renseignée'),
+        el('p', { class: 'info' }, 'Abonnement expire le : ' + etiquetteDateComplete(c.abonnement_expire_le)));
+    }
+
+    function dessinerFil(defiler = true) {
+      const c = conversationCourante();
+      dessinerEntete(c);
+      composeur.hidden = !c;
+      if (!c) {
+        fil.replaceChildren(el('p', { class: 'messages-vide' }, 'Sélectionne une conversation ou en ouvre une nouvelle.'));
+        return;
+      }
+      if (!messages.length) {
+        fil.replaceChildren(el('p', { class: 'messages-vide' }, 'Aucun message. Écris le premier.'));
+        return;
+      }
+      fil.replaceChildren(...messages.map((m) => el('div', {
+        class: 'message ' + (m.auteur_role === 'admin' ? 'message--admin' : 'message--pharmacie'),
+      },
+      el('span', { class: 'message-meta' },
+        `${m.auteur_role === 'admin' ? 'Administration' : 'Pharmacie'} · ${heure(m.cree_le)}`),
+      el('p', { class: 'message-texte' }, m.contenu))));
+      if (defiler) fil.scrollTop = fil.scrollHeight;
+    }
+
+    async function chargerFil(conv) {
+      const gen = ++generation;
+      chargementFil = true;
+      tampon = [];
+      messages = [];
+      ids = new Set();
+      erreurFil.className = 'msg';
+      erreurFil.textContent = '';
+      dessinerEntete(conv);
+      composeur.hidden = false;
+      fil.replaceChildren(el('p', { class: 'messages-vide' }, 'Chargement…'));
+
+      const tous = [];
+      for (let debut = 0; ; debut += 1000) {
+        const { data, error } = await appeler(sb.from('messages')
+          .select('id, conversation_id, auteur_id, auteur_role, contenu, cree_le, lu_le')
+          .eq('conversation_id', conv.id)
+          .order('cree_le', { ascending: true })
+          .order('id', { ascending: true })
+          .range(debut, debut + 999));
+        if (gen !== generation) return;
+        if (error) {
+          chargementFil = false;
+          erreurFil.textContent = 'Lecture refusée : ' + error.message;
+          fil.replaceChildren(el('p', { class: 'messages-vide' }, 'Fil indisponible.'));
+          return;
+        }
+        tous.push(...(data ?? []));
+        if (!data || data.length < 1000) break;
+      }
+      messages = tous;
+      ids = new Set(messages.map((m) => m.id));
+      for (const m of tampon) {
+        if (ids.has(m.id)) continue;
+        ids.add(m.id);
+        messages.push(m);
+      }
+      tampon = [];
+      chargementFil = false;
+      messages.sort((a, b) => new Date(a.cree_le) - new Date(b.cree_le));
+      dessinerFil(true);
+      if (messages.some((m) => m.auteur_role === 'pharmacie' && m.lu_le == null)) marquerLues(conv.id);
+    }
+
+    function ajouterMessage(m, forcer = false) {
+      if (ids.has(m.id)) return;
+      const procheFin = fil.scrollHeight - fil.scrollTop - fil.clientHeight < 80;
+      ids.add(m.id);
+      messages.push(m);
+      messages.sort((a, b) => new Date(a.cree_le) - new Date(b.cree_le));
+      dessinerFil(forcer || procheFin);
+    }
+
+    function recevoirMessage(m) {
+      if (!active || m.conversation_id !== idActive) return;
+      if (chargementFil) {
+        if (!tampon.some((x) => x.id === m.id)) tampon.push(m);
+        return;
+      }
+      ajouterMessage(m);
+      if (m.auteur_role === 'pharmacie') marquerLues(m.conversation_id);
+    }
+
+    async function marquerLues(id) {
+      const { error } = await appeler(sb.rpc('marquer_lues', { p_conversation_id: id }));
+      if (!active) return;
+      if (error) {
+        msg.className = 'msg';
+        msg.textContent = 'Marquage lu refusé : ' + error.message;
+        return;
+      }
+      const c = rows.find((r) => r.id === id);
+      if (c) { c.non_lus_admin = 0; dessinerListe(); }
+    }
+
+    async function ouvrirConversation(c) {
+      idActive = c.id;
+      msg.className = 'msg';
+      msg.textContent = '';
+      saisie.value = '';
+      majCompteur();
+      dessinerListe();
+      await Promise.all([chargerFil(c), marquerLues(c.id)]);
+      saisie.focus();
+    }
+
+    async function envoyer() {
+      const c = conversationCourante();
+      if (!c || envoi) return;
+      const contenu = saisie.value.trim();
+      if (!contenu) { saisie.focus(); return; }
+      envoi = true;
+      boutonEnvoyer.disabled = true;
+      msg.className = 'msg';
+      msg.textContent = '';
+
+      const { data, error } = await appeler(sb.from('messages')
+        .insert({ conversation_id: c.id, contenu })
+        .select('id, conversation_id, auteur_id, auteur_role, contenu, cree_le, lu_le'));
+      envoi = false;
+      if (error) {
+        msg.textContent = 'Envoi refusé : ' + error.message;
+        majCompteur();
+        saisie.focus();
+        return;
+      }
+      const ligne = Array.isArray(data) ? data[0] : data;
+      saisie.value = '';
+      majCompteur();
+      if (ligne && ligne.conversation_id === idActive) ajouterMessage(ligne, true);
+      await chargerConversations();
+      saisie.focus();
+    }
+
+    async function chargerPharmacies() {
+      const { data, error } = await appeler(sb.from('pharmacies')
+        .select('id, nom, ville, abonnement_expire_le').order('nom'));
+      if (!active) return false;
+      if (error) {
+        msg.className = 'msg';
+        msg.textContent = 'Lecture refusée : ' + error.message;
+        return false;
+      }
+      pharmacies = new Map((data ?? []).map((p) => [Number(p.id), p]));
+      const options = [el('option', { value: '' }, 'Choisir une pharmacie')];
+      for (const p of pharmacies.values()) {
+        options.push(el('option', { value: String(p.id) },
+          `${p.nom ?? 'Sans nom'} — ${p.ville || 'ville non renseignée'}`));
+      }
+      choixPharmacie.replaceChildren(...options);
+      return true;
+    }
+
+    async function chargerConversations() {
+      const { data, error } = await appeler(sb.from('conversations')
+        .select('id, pharmacie_id, dernier_message_at, non_lus_admin, non_lus_pharmacie, cree_le')
+        .order('dernier_message_at', { ascending: false, nullsFirst: false }));
+      if (!active) return false;
+      if (error) {
+        msg.className = 'msg';
+        msg.textContent = 'Lecture refusée : ' + error.message;
+        return false;
+      }
+      rows = (data ?? []).map((c) => {
+        const p = pharmacies.get(Number(c.pharmacie_id)) ?? {};
+        return {
+          ...c,
+          nom: p.nom ?? `Pharmacie n°${c.pharmacie_id}`,
+          ville: p.ville ?? '',
+          abonnement_expire_le: p.abonnement_expire_le ?? null,
+        };
+      });
+      if (idActive && !rows.some((r) => r.id === idActive)) {
+        idActive = null;
+        messages = [];
+        ids = new Set();
+        dessinerFil(false);
+      }
+      dessinerListe();
+      return true;
+    }
+
+    async function ouvrirNouvelle() {
+      msg.className = 'msg';
+      msg.textContent = '';
+      const id = Number(choixPharmacie.value);
+      if (!id) { msg.textContent = 'Choisis une pharmacie.'; return; }
+
+      const { data, error } = await appeler(sb.rpc('ouvrir_conversation', { p_pharmacie_id: id }));
+      if (error) { msg.textContent = 'Ouverture refusée : ' + error.message; return; }
+      if (!(await chargerConversations())) return;
+      const conv = Array.isArray(data) ? data[0] : data;
+      const cible = rows.find((r) => Number(r.pharmacie_id) === id) ??
+        (conv?.id ? rows.find((r) => r.id === conv.id) : null);
+      zoneNouvelle.hidden = true;
+      choixPharmacie.value = '';
+      if (cible) await ouvrirConversation(cible);
+      else msg.textContent = 'Conversation ouverte, mais absente de la liste : utilise « Actualiser ».';
+    }
+
+    function abonner() {
+      if (canal) {
+        const ancien = canal;
+        canal = null;
+        sb.removeChannel(ancien);
+      }
+      erreurTempsReel.hidden = true;
+      erreurTempsReel.replaceChildren();
+      numeroCanal++;
+      canal = sb.channel('ecran-messages-' + numeroCanal)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => recevoirMessage(p.new))
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversations' }, () => chargerConversations())
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations' }, () => chargerConversations())
+        .subscribe((statut) => {
+          if (!active) return;
+          if (statut === 'SUBSCRIBED') {
+            erreurTempsReel.hidden = true;
+            return;
+          }
+          if (statut !== 'CHANNEL_ERROR' && statut !== 'TIMED_OUT') return;
+          erreurTempsReel.replaceChildren(
+            el('span', {}, 'Mise à jour en temps réel interrompue : des messages peuvent manquer.'),
+            el('button', { class: 'btn', type: 'button', onclick: actualiser }, 'Actualiser'));
+          erreurTempsReel.hidden = false;
+        });
+    }
+
+    async function actualiser() {
+      erreurTempsReel.hidden = true;
+      abonner();
+      msg.textContent = '';
+      await chargerConversations();
+      const c = conversationCourante();
+      if (c) await chargerFil(c);
+    }
+
+    saisie.addEventListener('input', majCompteur);
+    saisie.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      envoyer();
+    });
+
+    arreterEcran = () => {
+      active = false;
+      generation++;
+      chargementFil = false;
+      tampon = [];
+      if (canal) {
+        const ancien = canal;
+        canal = null;
+        sb.removeChannel(ancien);
+      }
+    };
+
+    content.replaceChildren(
+      el('div', { class: 'top' },
+        el('h1', {}, 'Messages'),
+        el('button', {
+          class: 'btn', type: 'button',
+          onclick: () => {
+            zoneNouvelle.hidden = !zoneNouvelle.hidden;
+            if (!zoneNouvelle.hidden) choixPharmacie.focus();
+          },
+        }, 'Nouvelle conversation')),
+      zoneNouvelle,
+      erreurTempsReel,
+      msg,
+      el('div', { class: 'messages' },
+        el('section', { class: 'card messages-liste' },
+          el('div', { class: 'bar' },
+            el('label', {}, 'Recherche', recherche),
+            el('label', { class: 'case' }, filtre, 'Non lus')),
+          conversationsBox),
+        el('section', { class: 'card messages-panneau' },
+          entete,
+          fil,
+          erreurFil,
+          composeur)));
+
+    dessinerFil(false);
+    abonner();
+    (async () => {
+      if (!(await chargerPharmacies())) return;
+      await chargerConversations();
+    })();
   }
 
   // ---------- Écran Journal d'audit ----------

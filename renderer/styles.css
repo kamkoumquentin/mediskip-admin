@@ -64,3 +64,35 @@ td{padding:8px 12px;border-bottom:1px solid #EEECE4}.acts{display:flex;gap:8px}
 .chiffres table{margin-top:8px;font-size:12px;min-width:0}
 .chiffres th,.chiffres td{padding:6px 8px}
 .chiffres td:not(:first-child),.chiffres th:not(:first-child){text-align:right}
+
+/* Messagerie */
+.nav-messages{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.badge-nav{min-width:20px;padding:2px 6px;border-radius:99px;background:#FCEBEB;color:#791F1F;font-size:11px;font-weight:700;text-align:center}
+.temps-reel{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.messages{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;height:calc(100vh - 170px);min-height:420px}
+.messages-liste{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
+.bar .case{flex-direction:row;align-items:center;gap:6px;min-height:42px;font-size:13px;color:#1F2A27}
+.case input{width:16px;height:16px;min-height:0;padding:0}
+.conversations{display:flex;flex-direction:column;gap:4px;overflow-y:auto;min-height:0;flex:1}
+.conv{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid transparent;border-radius:8px;background:none;font:inherit;color:#1F2A27;text-align:left;cursor:pointer}
+.conv:hover{background:#F1EFE8}
+.conv.on{background:#E1F5EE;border-color:#0F6E56}
+.conv-titre{display:flex;align-items:center;gap:6px;min-width:0}
+.conv-nom{flex:1;min-width:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv-date{font-size:11px;color:#5F5E5A;white-space:nowrap}
+.conv-ville{font-size:12px;color:#5F5E5A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.point-non-lu{width:8px;height:8px;border-radius:50%;background:#0F6E56;flex:none}
+.messages-panneau{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
+.messages-entete{display:flex;flex-direction:column;gap:2px;border-bottom:1px solid #E3E1D8;padding-bottom:10px}
+.messages-entete h2{margin:0;font-size:18px}
+.messages-thread{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px;min-height:0}
+.message{display:flex;flex-direction:column;gap:2px;max-width:78%;padding:8px 12px;border-radius:12px}
+.message--admin{align-self:flex-end;background:#E1F5EE}
+.message--pharmacie{align-self:flex-start;background:#F1EFE8}
+.message-meta{font-size:11px;color:#5F5E5A}
+.message-texte{margin:0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.messages-vide{margin:0;font-size:13px;color:#5F5E5A}
+.composeur{display:flex;flex-direction:column;gap:8px;border-top:1px solid #E3E1D8;padding-top:12px}
+.composeur textarea{font:inherit;font-size:14px;padding:10px;border:1px solid #CFCDC3;border-radius:8px;resize:vertical;min-height:64px}
+.composeur-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.compteur{font-size:12px;color:#5F5E5A}
