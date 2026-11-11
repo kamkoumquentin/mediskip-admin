@@ -1,0 +1,66 @@
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#1F2A27;background:#F7F6F2}
+.app{height:100vh;overflow:hidden}
+.side{position:fixed;left:0;top:0;bottom:0;width:220px;background:#0B3D31;padding:24px 16px;display:flex;flex-direction:column;gap:4px;overflow-y:auto}
+.brand{font-weight:700;font-size:16px;color:#fff;margin:0 8px 20px}
+.nav{padding:12px;border-radius:8px;color:#CFE9DF;font-size:14px;background:none;border:0;text-align:left;font-family:inherit}
+.nav.on{background:#0F6E56;color:#fff}.nav:disabled{opacity:.55}
+.grow{flex:1}
+.main{margin-left:220px;height:100vh;overflow-y:auto;padding:28px 32px;display:flex;flex-direction:column;gap:20px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+h1{margin:0;font-size:24px}
+.card{background:#fff;border:1px solid #E3E1D8;border-radius:12px;padding:16px;min-width:0}
+.b{font-size:12px;padding:3px 8px;border-radius:99px;white-space:nowrap}
+.ok{background:#E1F5EE;color:#085041}.wa{background:#FAEEDA;color:#6B3F08}.er{background:#FCEBEB;color:#791F1F}
+.btn{font:inherit;font-size:13px;padding:8px 12px;min-height:40px;border-radius:8px;border:1px solid #CFCDC3;background:#fff;cursor:pointer}
+.btn:hover{background:#F1EFE8}.pri{background:#0F6E56;color:#fff;border-color:#0F6E56}.pri:hover{background:#0B5A46}
+.btn.er{background:#FCEBEB;color:#791F1F;border-color:#E8B4B4}.btn.er:hover{background:#F8DADA}
+.btn.er:disabled{opacity:.55;cursor:not-allowed}
+.bar{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.bar label,.form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5F5E5A}
+input,select{font:inherit;font-size:14px;padding:10px;min-height:42px;border:1px solid #CFCDC3;border-radius:8px;background:#fff}
+.sc{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px;min-width:720px}
+table.plate{min-width:0}.plate td{overflow-wrap:anywhere}
+th{text-align:left;color:#5F5E5A;font-weight:600;padding:10px 12px;border-bottom:1px solid #E3E1D8}
+td{padding:8px 12px;border-bottom:1px solid #EEECE4}.acts{display:flex;gap:8px}
+.lien{font:inherit;font-size:13px;padding:0;border:0;background:none;color:#0F6E56;text-decoration:underline;cursor:pointer;min-height:40px;display:inline-flex;align-items:center}
+.login{min-height:100vh;display:grid;place-items:center}
+.login .card{width:360px;display:flex;flex-direction:column;gap:14px}
+.form{display:flex;flex-direction:column;gap:14px}
+.msg{font-size:13px;color:#791F1F;min-height:18px}.info{font-size:13px;color:#5F5E5A}
+.msg.neutre{color:#5F5E5A}
+
+[hidden]{display:none!important}.det td{background:#F7F6F2}
+.pre{margin:0;font-size:12px;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Consolas,monospace}
+.onglets{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid #E3E1D8;padding-bottom:12px}
+.onglet{font:inherit;font-size:14px;padding:10px 14px;min-height:42px;border:1px solid #CFCDC3;border-radius:8px;background:#fff;color:#1F2A27;cursor:pointer}
+.onglet:hover{background:#F1EFE8}
+.onglet.on{background:#0F6E56;border-color:#0F6E56;color:#fff}
+.onglet:focus-visible{outline:2px solid #0F6E56;outline-offset:2px}
+.zone-onglet{display:flex;flex-direction:column;gap:20px;min-width:0}
+.graphique{position:relative;height:300px;min-width:0}
+.liste-medicaments{display:flex;flex-direction:column;align-items:flex-start;gap:2px;max-height:220px;overflow-y:auto}
+.lien.on{font-weight:700;text-decoration:none}
+
+/* Blocs de graphiques : titres, phrases de lecture et tableaux dépliables */
+.carte-graphique{display:flex;flex-direction:column;gap:10px}
+.carte-graphique h2{margin:0}
+.sous-titre{margin:0;font-size:12px;color:#5F5E5A}
+.lecture{margin:0;font-size:13px;color:#1F2A27}
+.commentaire-graphique{margin:0;font-size:12px;color:#5F5E5A}
+.graphique--barres{height:380px}
+.graphique--courbe{height:320px}
+.graphique--prix{height:440px}
+.legende-tendance{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;font-size:12px;color:#1F2A27}
+.legende-tendance>span{display:inline-flex;align-items:center;gap:6px}
+.puce{width:10px;height:10px;border-radius:50%;display:inline-block;background:#888780;flex:none}
+.puce--vert{background:#0F6E56}
+.puce--gris{background:#888780}
+.puce--rouge{background:#791F1F}
+.chiffres{margin:0}
+.chiffres summary{cursor:pointer;color:#0F6E56;font-size:13px;min-height:32px;display:flex;align-items:center;width:fit-content}
+.chiffres summary:hover{text-decoration:underline}
+.chiffres summary:focus-visible{outline:2px solid #0F6E56;outline-offset:2px}
+.chiffres table{margin-top:8px;font-size:12px;min-width:0}
+.chiffres th,.chiffres td{padding:6px 8px}
+.chiffres td:not(:first-child),.chiffres th:not(:first-child){text-align:right}

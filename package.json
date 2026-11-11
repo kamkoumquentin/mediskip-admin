@@ -1,0 +1,17 @@
+{
+  "name": "mediskip-admin",
+  "version": "0.1.0",
+  "description": "Tableau de bord superadmin Mediskip (application PC locale)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "chart.js": "^4.6.1",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}
