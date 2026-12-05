@@ -2,6 +2,9 @@
 -- Messagerie entre le superadmin et les propriétaires de pharmacies.
 -- Script idempotent : peut être réexécuté sans erreur.
 -- À exécuter à la main dans l'éditeur SQL de Supabase.
+-- ATTENTION : depuis sql/013_edition_suppression_messages_admin.sql,
+-- ne jamais rejouer messages_avant_insertion(), messages_apres_insertion()
+-- ni marquer_lues() depuis 001_chat.sql après 013.
 
 -- ============================================================
 -- 1. Tables

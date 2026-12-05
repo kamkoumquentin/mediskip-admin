@@ -4,7 +4,8 @@
   "description": "Tableau de bord superadmin Mediskip (application PC locale)",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
@@ -12,6 +13,34 @@
     "dotenv": "^16.4.5"
   },
   "devDependencies": {
-    "electron": "^33.0.0"
+    "electron": "^33.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.mediskip.superadmin",
+    "productName": "Mediskip Superadmin",
+    "directories": {
+      "buildResources": "build",
+      "output": "release"
+    },
+    "files": [
+      "**/*",
+      ".env",
+      "!.env.example",
+      "!mediskip-favicon.png",
+      "!sql/**",
+      "!README.md"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Mediskip Superadmin"
+    }
   }
 }
